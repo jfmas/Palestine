@@ -6,7 +6,7 @@ Los diferentes aspectos de un genocidio:
 
 numeros desproporcionado de víctimas
 
-muertes de civiles incluyendo muchas mujeres, niños y ancianos
+~~muertes de civiles incluyendo muchas mujeres, niños y ancianos~~
 
 destruccion de infraestructura (ver libro palestine de A Gresh)
 
@@ -16,13 +16,13 @@ famina provocada
 
 **Graficas**
 
-Numero de muertas de un lado y del otro
+~~Numero de muertas de un lado y del otro~~
 
 Imagen de satelite aŕeas agrícolas
 
-Imagen de sattélite áreas urbanas
+Imagen de satélite áreas urbanas
 
-edad de las victimas
+~~edad de las victimas~~
 
 ## Número de víctimas del genocidio
 
@@ -37,6 +37,8 @@ library(ggplot2)
 library(lubridate)
 library(dplyr)
 library(cowplot)
+library(readr)
+library(forcats)
 ```
 
 ```{r}
@@ -73,6 +75,45 @@ df |>
        fill = "Sexo") +
   # Poner tema cowplot
   theme_cowplot()
+```
+
+## Número de muertes por país
+
+Número desproporcionado de muertes del lado Palestino
+
+```{r}
+
+geurl <- read.csv("https://data.humdata.org/dataset/80d519c0-710d-4ec1-bfbd-4fe825d76d07/resource/f11ea227-83f6-4784-b8f3-e43e69f0fc49/download_metadata?format=csv")
+
+url <- geurl |>
+  filter(Label == "Download URL") |>
+  pull(Value)
+destfile <- "israel_casualties.xlsx"
+curl::curl_download(url, destfile)
+
+# Wrangle by month
+df_israel <- readxl::read_excel(destfile,
+  sheet = "Data")
+df_israel <- df_israel |>
+  mutate(monthyear = paste0(Year, "-",Month, "-01")) |>
+  mutate(across(monthyear, ~ymd(.x))) |>
+  rename("casualties" = "Fatalities")
+df_palestine <- df |>
+  mutate(monthyear = paste0(year(report_date), "-",month(report_date), "-01")) |>
+  group_by(monthyear) |>
+  summarise(casualties = sum(killed))|>
+  mutate(across(monthyear, ~ymd(.x))) |>
+  mutate(Country = "Palestina")
+
+bind_rows(df_israel, df_palestine) |>
+  filter(monthyear >= ymd("2023-10-01")) |>
+  ggplot(aes(x = monthyear,
+             y = casualties,
+             fill = Country)) +
+  geom_col() +
+  labs(fill = "País", x = "Fecha", y = "Muertes") +
+  cowplot::theme_cowplot()
+
 ```
 
 ## Víctimas por sexo y edad
@@ -123,12 +164,29 @@ df |>
   # Poner tema cowplot
   theme_cowplot()
 ```
-Graficas de barra (barplot)
-- barplot clasico: número de periodistas asesinados, ver nota https://aje.io/ieh8dd
 
-- barplot horizontal en dos partes (tipo pirámides de edad hombre/mujer) que contrastan cada año número de victimas de violencias israelis y palestinos (datos en https://fr.statista.com/statistiques/1328063/nombre-victmes-palestiniens-israeliens-israel/) y https://visualizingpalestine.org/visual/timeline-of-violence-october-2023/
+## Prensa asesinada
 
+Falta obtener otros datos para compararlos
 
+```{r}
+# Journalists killed in Gaza
+# Connect to API and download data
+resp <- httr2::request("https://data.techforpalestine.org/api/v2/") |> 
+  # Then we location on path
+  httr2::req_url_path_append("press_killed_in_gaza.json") |> 
+  httr2::req_perform()
 
+# transform to df
+df <- resp |>
+  httr2::resp_body_json(check_type = FALSE, 
+                        simplifyVector = TRUE) 
 
+# Preprocesamiento
+df <- df |>
+  count()
+```
 
+Graficas de barra (barplot) - barplot clasico: número de periodistas asesinados, ver nota https://aje.io/ieh8dd
+
+-   barplot horizontal en dos partes (tipo pirámides de edad hombre/mujer) que contrastan cada año número de victimas de violencias israelis y palestinos (datos en https://fr.statista.com/statistiques/1328063/nombre-victmes-palestiniens-israeliens-israel/) y https://visualizingpalestine.org/visual/timeline-of-violence-october-2023/
